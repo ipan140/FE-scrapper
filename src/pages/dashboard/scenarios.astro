@@ -1,0 +1,197 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Scenarios" activeMenu="scenarios">
+	<div class="card" style="margin-bottom: 16px;">
+		<h2 style="margin:0 0 12px; font-size:15px;">Buat Scenario Baru</h2>
+		<form id="create-scenario-form" class="inline-form">
+			<input type="text" name="name" placeholder="Nama scenario" required />
+			<input type="url" name="target_url" placeholder="https://example.com" required />
+			<input type="number" name="delay_ms" placeholder="Delay (ms)" value="3000" min="0" style="max-width:130px;" />
+			<input type="text" name="config_json" placeholder='Config JSON opsional (selector, dll)' />
+			<button type="submit" class="btn-primary">Tambah</button>
+		</form>
+	</div>
+
+	<div class="card">
+		<div class="page-head">
+			<h2>Daftar Scenarios</h2>
+			<button type="button" class="btn-primary" id="btn-reload">Refresh</button>
+		</div>
+		<div id="scenarios-list" class="list-box">Memuat scenarios...</div>
+	</div>
+</DashboardLayout>
+
+<script>
+	import Swal from "sweetalert2";
+	import { checkHealth, fetchBeJson } from "../../lib/api";
+	import { confirmDelete, toastError, toastSuccess } from "../../lib/swal";
+
+	async function loadScenarios() {
+		await checkHealth();
+		const el = document.getElementById("scenarios-list");
+		if (!el) return;
+		try {
+			const data = await fetchBeJson<unknown>("/api/v1/scenarios");
+			const items = Array.isArray(data) ? data : (data as Record<string, unknown[]>).scenarios || [];
+			if (items.length === 0) {
+				el.innerHTML = `<p class="muted">Belum ada scenario.</p>`;
+				return;
+			}
+			el.innerHTML = items
+				.map(
+					(s: Record<string, unknown>) => `
+					<div class="row-item">
+						<div>
+							<div class="row-title">${s.name || s.id}</div>
+							<div class="row-sub">${s.start_url || s.target_url || s.url || "-"}</div>
+						</div>
+						<div class="btn-group">
+							<button type="button" class="btn-sm" data-run="${s.id}">Run</button>
+							<button type="button" class="btn-sm btn-ghost" data-edit="${s.id}">Edit</button>
+							<button type="button" class="btn-sm btn-ghost" data-clone="${s.id}">Clone</button>
+							<button type="button" class="btn-sm btn-danger" data-del="${s.id}">Hapus</button>
+						</div>
+					</div>`,
+				)
+				.join("");
+
+			el.querySelectorAll<HTMLButtonElement>("[data-run]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					btn.disabled = true;
+					btn.textContent = "Running...";
+					try {
+						await fetchBeJson(`/api/v1/scenarios/${btn.dataset.run}/run`, { method: "POST" });
+						btn.textContent = "Started";
+						toastSuccess("Scenario berhasil dijalankan!");
+					} catch (err) {
+						btn.textContent = "Error";
+						toastError(err instanceof Error ? err.message : "Gagal menjalankan scenario.");
+					}
+				});
+			});
+
+			el.querySelectorAll<HTMLButtonElement>("[data-edit]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					const s = items.find((it: Record<string, unknown>) => String(it.id) === btn.dataset.edit) as Record<string, unknown> | undefined;
+					if (!s) return;
+					const { value: formValues } = await Swal.fire({
+						title: "Edit Scenario",
+						background: "#111827",
+						color: "#e5e7eb",
+						html: `
+							<input id="swal-name" class="swal2-input" placeholder="Nama" value="${String(s.name || "")}" style="background:#0b0f17;color:#e5e7eb;border-color:#1f2937;" />
+							<input id="swal-url" class="swal2-input" placeholder="URL" value="${String(s.start_url || "")}" style="background:#0b0f17;color:#e5e7eb;border-color:#1f2937;" />
+							<textarea id="swal-cfg" class="swal2-textarea" placeholder="Config JSON" style="background:#0b0f17;color:#e5e7eb;border-color:#1f2937;font-size:12px;">${String(s.config_json || "")}</textarea>
+						`,
+						showCancelButton: true,
+						confirmButtonColor: "#5b8def",
+						cancelButtonColor: "#374151",
+						confirmButtonText: "Simpan",
+						cancelButtonText: "Batal",
+						preConfirm: () => ({
+							name: (document.getElementById("swal-name") as HTMLInputElement).value,
+							start_url: (document.getElementById("swal-url") as HTMLInputElement).value,
+							config_json: (document.getElementById("swal-cfg") as HTMLTextAreaElement).value,
+						}),
+					});
+					if (!formValues) return;
+					try {
+						await fetchBeJson(`/api/v1/scenarios/${s.id}`, {
+							method: "PUT",
+							body: JSON.stringify(formValues),
+						});
+						toastSuccess("Scenario diperbarui!");
+						loadScenarios();
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal memperbarui scenario.");
+					}
+				});
+			});
+
+			el.querySelectorAll<HTMLButtonElement>("[data-clone]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					try {
+						await fetchBeJson(`/api/v1/scenarios/${btn.dataset.clone}/clone`, { method: "POST" });
+						toastSuccess("Scenario berhasil di-clone!");
+						loadScenarios();
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal clone scenario.");
+					}
+				});
+			});
+
+			el.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					if (!(await confirmDelete())) return;
+					try {
+						await fetchBeJson(`/api/v1/scenarios/${btn.dataset.del}`, { method: "DELETE" });
+						toastSuccess("Scenario dihapus.");
+						loadScenarios();
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal menghapus scenario.");
+					}
+				});
+			});
+		} catch (err) {
+			el.innerHTML =
+				err instanceof Error && err.message === "UNAUTHORIZED"
+					? `<p class="muted">Silakan <a href="/login" style="color:#5b8def;">login</a> terlebih dahulu.</p>`
+					: `<p class="muted">Gagal memuat scenarios.</p>`;
+		}
+	}
+
+	const form = document.getElementById("create-scenario-form") as HTMLFormElement | null;
+	form?.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const fd = new FormData(form);
+		const name = String(fd.get("name") || "");
+		const startUrl = String(fd.get("target_url") || "");
+		const delayMs = Number(fd.get("delay_ms") || 3000);
+		const customConfig = String(fd.get("config_json") || "").trim();
+		const configJson =
+			customConfig ||
+			JSON.stringify({
+				name: name || "Scenario",
+				start_url: startUrl,
+				delay_ms: delayMs,
+				selectors: { item_container: ".shopee-search-item-result__item", title: "div" },
+				pagination: { type: "none", max_pages: 1 },
+			});
+		try {
+			await fetchBeJson("/api/v1/scenarios", {
+				method: "POST",
+				body: JSON.stringify({
+					name,
+					start_url: startUrl,
+					config_json: configJson,
+				}),
+			});
+			form.reset();
+			toastSuccess("Scenario berhasil ditambahkan!");
+			loadScenarios();
+		} catch (err) {
+			toastError(err instanceof Error ? err.message : "Gagal membuat scenario.");
+		}
+	});
+
+	loadScenarios();
+	document.getElementById("btn-reload")?.addEventListener("click", loadScenarios);
+</script>
+
+<style>
+	.inline-form { display: flex; gap: 10px; flex-wrap: wrap; }
+	.inline-form input { flex: 1; min-width: 180px; padding: 8px 12px; border-radius: 8px; border: 1px solid #1f2937; background: #0b0f17; color: #e5e7eb; font-size: 13px; }
+	.page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+	.page-head h2 { margin: 0; font-size: 16px; }
+	.btn-primary, :global(.btn-sm) { background: #5b8def; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+	:global(.btn-group) { display: flex; gap: 6px; }
+	:global(.btn-ghost) { background: #1f2937; }
+	:global(.btn-danger) { background: #dc2626; }
+	.list-box { display: flex; flex-direction: column; gap: 10px; }
+	:global(.row-item) { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #1f2937; border-radius: 10px; background: #0b0f17; }
+	:global(.row-title) { font-weight: 600; font-size: 14px; }
+	:global(.row-sub) { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+	:global(.muted) { color: #9ca3af; font-size: 13px; }
+</style>

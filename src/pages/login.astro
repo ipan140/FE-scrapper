@@ -1,0 +1,156 @@
+---
+import Base from "../layouts/Base.astro";
+import { url } from "../lib/draftbase";
+---
+
+<Base title="Login — Scraper Rust" description="Masuk ke akun Anda">
+	<section class="auth-wrap">
+		<div class="auth-card">
+			<h1>Login</h1>
+			<p class="auth-sub">Masuk untuk mengakses dashboard Scraper Rust.</p>
+
+			<form id="login-form" class="auth-form">
+				<label>
+					<span>Email</span>
+					<input type="email" name="email" required placeholder="nama@email.com" />
+				</label>
+
+				<label>
+					<span>Password</span>
+					<input type="password" name="password" required placeholder="••••••••" />
+				</label>
+
+				<div id="login-error" class="auth-error" hidden></div>
+
+				<button type="submit" class="btn-submit" id="btn-login">Masuk</button>
+			</form>
+
+			<p class="auth-footer">
+				Belum punya akun? <a href={url("register")}>Daftar di sini</a>
+			</p>
+		</div>
+	</section>
+</Base>
+
+<script>
+	const BE_URL = "http://localhost:3500";
+	const form = document.getElementById("login-form") as HTMLFormElement | null;
+	const errorEl = document.getElementById("login-error");
+	const btn = document.getElementById("btn-login") as HTMLButtonElement | null;
+
+	form?.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		if (errorEl) errorEl.hidden = true;
+		if (btn) btn.disabled = true;
+
+		const data = new FormData(form);
+		const email = String(data.get("email") || "");
+		const password = String(data.get("password") || "");
+
+		try {
+			const res = await fetch(`${BE_URL}/api/v1/auth/login`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ email, password }),
+			});
+			const json = await res.json().catch(() => ({}));
+			if (!res.ok) {
+				throw new Error(json.error || json.message || "Email atau password salah.");
+			}
+			if (json.token) {
+				localStorage.setItem("auth_token", json.token);
+			}
+			window.location.href = "/dashboard";
+		} catch (err) {
+			if (errorEl) {
+				errorEl.textContent = err instanceof Error ? err.message : "Gagal login.";
+				errorEl.hidden = false;
+			}
+		} finally {
+			if (btn) btn.disabled = false;
+		}
+	});
+</script>
+
+<style>
+	.auth-wrap {
+		display: grid;
+		place-items: center;
+		padding: 48px 16px;
+	}
+
+	.auth-card {
+		width: 100%;
+		max-width: 400px;
+		background: rgba(255, 255, 255, 0.04);
+		border: 1px solid rgba(255, 255, 255, 0.12);
+		border-radius: 12px;
+		padding: 28px 24px;
+	}
+
+	.auth-card h1 {
+		margin: 0 0 6px;
+		font-size: 24px;
+	}
+
+	.auth-sub {
+		margin: 0 0 20px;
+		font-size: 14px;
+		opacity: 0.75;
+	}
+
+	.auth-form {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	.auth-form label {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 13px;
+		font-weight: 600;
+	}
+
+	.auth-form input {
+		padding: 10px 12px;
+		border-radius: 8px;
+		border: 1px solid rgba(255, 255, 255, 0.18);
+		background: rgba(0, 0, 0, 0.25);
+		color: inherit;
+		font-size: 14px;
+	}
+
+	.auth-error {
+		padding: 10px 12px;
+		border-radius: 8px;
+		background: rgba(220, 38, 38, 0.18);
+		color: #fca5a5;
+		font-size: 13px;
+	}
+
+	.btn-submit {
+		margin-top: 6px;
+		padding: 10px 16px;
+		border-radius: 8px;
+		border: none;
+		background: #0d5c3e;
+		color: #ffffff;
+		font-weight: 600;
+		font-size: 14px;
+		cursor: pointer;
+	}
+
+	.btn-submit:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.auth-footer {
+		margin: 18px 0 0;
+		font-size: 13px;
+		text-align: center;
+		opacity: 0.85;
+	}
+</style>

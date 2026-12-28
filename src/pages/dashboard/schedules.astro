@@ -1,0 +1,124 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Schedules" activeMenu="schedules">
+	<div class="card" style="margin-bottom: 16px;">
+		<h2 style="margin:0 0 12px; font-size:15px;">Tambah Schedule (Cron)</h2>
+		<form id="create-schedule-form" class="inline-form">
+			<input type="text" name="scenario_id" placeholder="Scenario ID" required />
+			<input type="text" name="cron_expression" placeholder="0 0 */6 * * *" required />
+			<button type="submit" class="btn-primary">Tambah</button>
+		</form>
+	</div>
+
+	<div class="card">
+		<div class="page-head">
+			<h2>Schedules (Cron)</h2>
+			<button type="button" class="btn-primary" id="btn-reload">Refresh</button>
+		</div>
+		<div id="schedules-list" class="list-box">Memuat schedules...</div>
+	</div>
+</DashboardLayout>
+
+<script>
+	import { checkHealth, fetchBeJson } from "../../lib/api";
+	import { confirmDelete, toastError, toastSuccess } from "../../lib/swal";
+
+	async function loadSchedules() {
+		await checkHealth();
+		const el = document.getElementById("schedules-list");
+		if (!el) return;
+		try {
+			const data = await fetchBeJson<unknown>("/api/v1/schedules");
+			const items = Array.isArray(data) ? data : (data as Record<string, unknown[]>).schedules || [];
+			if (items.length === 0) {
+				el.innerHTML = `<p class="muted">Belum ada schedule.</p>`;
+				return;
+			}
+			el.innerHTML = items
+				.map(
+					(s: Record<string, unknown>) => `
+					<div class="row-item">
+						<div>
+							<div class="row-title">${s.cron_expr || s.cron_expression || s.id}</div>
+							<div class="row-sub">Scenario: ${s.scenario_id || "-"}</div>
+						</div>
+						<div class="btn-group">
+							<button type="button" class="btn-sm btn-ghost" data-toggle="${s.id}">${s.enabled ? "Active" : "Paused"}</button>
+							<button type="button" class="btn-sm btn-danger" data-del="${s.id}">Hapus</button>
+						</div>
+					</div>`,
+				)
+				.join("");
+
+			el.querySelectorAll<HTMLButtonElement>("[data-toggle]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					try {
+						await fetchBeJson(`/api/v1/schedules/${btn.dataset.toggle}/toggle`, { method: "PATCH" });
+						toastSuccess("Status schedule diubah.");
+						loadSchedules();
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal mengubah schedule.");
+					}
+				});
+			});
+			el.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					if (!(await confirmDelete())) return;
+					try {
+						await fetchBeJson(`/api/v1/schedules/${btn.dataset.del}`, { method: "DELETE" });
+						toastSuccess("Schedule dihapus.");
+						loadSchedules();
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal menghapus schedule.");
+					}
+				});
+			});
+		} catch (err) {
+			el.innerHTML =
+				err instanceof Error && err.message === "UNAUTHORIZED"
+					? `<p class="muted">Silakan <a href="/login" style="color:#5b8def;">login</a> terlebih dahulu.</p>`
+					: `<p class="muted">Gagal memuat schedules.</p>`;
+		}
+	}
+
+	const form = document.getElementById("create-schedule-form") as HTMLFormElement | null;
+	form?.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const fd = new FormData(form);
+		try {
+			await fetchBeJson("/api/v1/schedules", {
+				method: "POST",
+				body: JSON.stringify({
+					scenario_id: String(fd.get("scenario_id") || ""),
+					cron_expr: String(fd.get("cron_expression") || ""),
+				}),
+			});
+			form.reset();
+			toastSuccess("Schedule berhasil ditambahkan!");
+			loadSchedules();
+		} catch (err) {
+			toastError(err instanceof Error ? err.message : "Gagal menambah schedule.");
+		}
+	});
+
+	loadSchedules();
+	document.getElementById("btn-reload")?.addEventListener("click", loadSchedules);
+</script>
+
+<style>
+	.inline-form { display: flex; gap: 10px; flex-wrap: wrap; }
+	.inline-form input { flex: 1; min-width: 180px; padding: 8px 12px; border-radius: 8px; border: 1px solid #1f2937; background: #0b0f17; color: #e5e7eb; font-size: 13px; }
+	.page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+	.page-head h2 { margin: 0; font-size: 16px; }
+	.btn-primary, :global(.btn-sm) { background: #5b8def; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+	:global(.btn-group) { display: flex; gap: 6px; }
+	:global(.btn-ghost) { background: #1f2937; }
+	:global(.btn-danger) { background: #dc2626; }
+	.list-box { display: flex; flex-direction: column; gap: 10px; }
+	:global(.row-item) { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #1f2937; border-radius: 10px; background: #0b0f17; }
+	:global(.row-title) { font-weight: 600; font-size: 14px; }
+	:global(.row-sub) { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+	:global(.muted) { color: #9ca3af; font-size: 13px; }
+</style>

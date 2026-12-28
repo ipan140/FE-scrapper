@@ -17,6 +17,7 @@
 		"@draftbase/renderer": "^0.3.2",
 		"@draftbase/sdk": "^0.2.3",
 		"astro": "^7.4.12",
-		"react": "^19.0.0"
+		"react": "^19.0.0",
+		"sweetalert2": "^11.26.40"
 	}
 }

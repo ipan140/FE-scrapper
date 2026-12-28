@@ -1,0 +1,84 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Notifications" activeMenu="notifications">
+	<div class="card">
+		<div class="page-head">
+			<h2>Notifications</h2>
+			<div style="display:flex; gap:8px;">
+				<button type="button" class="btn-primary btn-ghost" id="btn-read-all">Tandai Semua Dibaca</button>
+				<button type="button" class="btn-primary" id="btn-reload">Refresh</button>
+			</div>
+		</div>
+		<div id="notifications-list" class="list-box">Memuat notifikasi...</div>
+	</div>
+</DashboardLayout>
+
+<script>
+	import { checkHealth, fetchBeJson } from "../../lib/api";
+	import { toastError, toastSuccess } from "../../lib/swal";
+
+	async function loadNotifications() {
+		await checkHealth();
+		const el = document.getElementById("notifications-list");
+		if (!el) return;
+		try {
+			const data = await fetchBeJson<unknown>("/api/v1/notifications");
+			const items = Array.isArray(data) ? data : (data as Record<string, unknown[]>).notifications || [];
+			if (items.length === 0) {
+				el.innerHTML = `<p class="muted">Belum ada notifikasi.</p>`;
+				return;
+			}
+			el.innerHTML = items
+				.map(
+					(n: Record<string, unknown>) => `
+					<div class="row-item">
+						<div>
+							<div class="row-title">${n.title || n.message || n.id}</div>
+							<div class="row-sub">${n.created_at || "-"}</div>
+						</div>
+						<button type="button" class="btn-sm btn-ghost" data-read="${n.id}">${n.read ? "Read" : "Tandai Dibaca"}</button>
+					</div>`,
+				)
+				.join("");
+
+			el.querySelectorAll<HTMLButtonElement>("[data-read]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					try {
+						await fetchBeJson(`/api/v1/notifications/${btn.dataset.read}/read`, { method: "PATCH" });
+						toastSuccess("Notifikasi ditandai dibaca.");
+						loadNotifications();
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal menandai notifikasi.");
+					}
+				});
+			});
+		} catch (err) {
+			el.innerHTML =
+				err instanceof Error && err.message === "UNAUTHORIZED"
+					? `<p class="muted">Silakan <a href="/login" style="color:#5b8def;">login</a> terlebih dahulu.</p>`
+					: `<p class="muted">Gagal memuat notifikasi.</p>`;
+		}
+	}
+
+	document.getElementById("btn-read-all")?.addEventListener("click", async () => {
+		await fetchBeJson("/api/v1/notifications/read-all", { method: "PATCH" });
+		loadNotifications();
+	});
+
+	loadNotifications();
+	document.getElementById("btn-reload")?.addEventListener("click", loadNotifications);
+</script>
+
+<style>
+	.page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+	.page-head h2 { margin: 0; font-size: 16px; }
+	.btn-primary, :global(.btn-sm) { background: #5b8def; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+	:global(.btn-ghost) { background: #1f2937; }
+	.list-box { display: flex; flex-direction: column; gap: 10px; }
+	:global(.row-item) { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #1f2937; border-radius: 10px; background: #0b0f17; }
+	:global(.row-title) { font-weight: 600; font-size: 14px; }
+	:global(.row-sub) { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+	:global(.muted) { color: #9ca3af; font-size: 13px; }
+</style>

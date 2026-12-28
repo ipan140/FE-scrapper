@@ -1,20 +1,17 @@
 import { createClient, type Entry } from "@draftbase/sdk";
 
 const apiKey = import.meta.env.DRAFTBASE_API_KEY;
-if (!apiKey) {
-	throw new Error(
-		"DRAFTBASE_API_KEY is not set. Copy .env.example to .env and add a delivery-scoped key.",
-	);
-}
 
 // Runs only in Node, at build time. Astro exposes non-PUBLIC_ env vars to server code only,
 // so the key is never inlined into anything the browser downloads.
-const client = createClient({
-	apiKey,
-	baseUrl: import.meta.env.DRAFTBASE_API_URL ?? "https://api.draftbase.co",
-	environment: import.meta.env.DRAFTBASE_ENVIRONMENT ?? "production",
-	cacheTtlMs: 60_000,
-});
+const client = apiKey
+	? createClient({
+			apiKey,
+			baseUrl: import.meta.env.DRAFTBASE_API_URL ?? "https://api.draftbase.co",
+			environment: import.meta.env.DRAFTBASE_ENVIRONMENT ?? "production",
+			cacheTtlMs: 60_000,
+		})
+	: null;
 
 export const SITE_NAME = "Field Notes";
 export const SITE_DESCRIPTION =
@@ -31,6 +28,9 @@ export type DbEntry<Fields> = Entry<Fields> & { tags: string[] };
  * references.
  */
 export async function getAll<Fields>(templateId: string, include = 1): Promise<DbEntry<Fields>[]> {
+	if (!client) {
+		return getStaticEntries(templateId) as unknown as DbEntry<Fields>[];
+	}
 	const all: DbEntry<Fields>[] = [];
 	let after: string | undefined;
 	do {
@@ -40,6 +40,62 @@ export async function getAll<Fields>(templateId: string, include = 1): Promise<D
 		after = page.nextCursor ?? undefined;
 	} while (after);
 	return all;
+}
+
+function getStaticEntries(templateId: string): DbEntry<Record<string, unknown>>[] {
+	const now = new Date().toISOString();
+	const author: DbEntry<Author> = {
+		_id: "static-author-1",
+		templateId: "author",
+		createdAt: now,
+		updatedAt: now,
+		tags: [],
+		fields: {
+			name: "Admin",
+			slug: "admin",
+			bio: "Static author placeholder before connecting to the Rust backend.",
+			avatar: null,
+		},
+	};
+
+	if (templateId === "author") {
+		return [author as unknown as DbEntry<Record<string, unknown>>];
+	}
+	if (templateId === "blogPost") {
+		const post: DbEntry<Post> = {
+			_id: "static-post-1",
+			templateId: "blogPost",
+			createdAt: now,
+			updatedAt: now,
+			tags: ["static"],
+			fields: {
+				title: "Welcome to Field Notes (Static Mode)",
+				slug: "welcome-static",
+				excerpt: "Frontend is running in static mode without Draftbase API key.",
+				body: "This is a static placeholder post. You can connect this frontend to your Rust backend at http://localhost:3500.",
+				publishedDate: now,
+				cover: null,
+				author: { _id: author._id, fields: author.fields },
+			},
+		};
+		return [post as unknown as DbEntry<Record<string, unknown>>];
+	}
+	if (templateId === "faq") {
+		const faq: DbEntry<Faq> = {
+			_id: "static-faq-1",
+			templateId: "faq",
+			createdAt: now,
+			updatedAt: now,
+			tags: [],
+			fields: {
+				question: "Is this running in static mode?",
+				answer: "Yes, DRAFTBASE_API_KEY is not set so static placeholder data is used.",
+				order: 1,
+			},
+		};
+		return [faq as unknown as DbEntry<Record<string, unknown>>];
+	}
+	return [];
 }
 
 /** Published posts, newest first. */

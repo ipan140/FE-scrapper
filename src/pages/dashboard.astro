@@ -1,0 +1,290 @@
+---
+import DashboardLayout from "../layouts/DashboardLayout.astro";
+import StatCards from "../components/dashboard/StatCards.astro";
+import TrendsChart from "../components/dashboard/TrendsChart.astro";
+import StatusDonut from "../components/dashboard/StatusDonut.astro";
+import CategoryBar from "../components/dashboard/CategoryBar.astro";
+import RecentRuns from "../components/dashboard/RecentRuns.astro";
+---
+
+<DashboardLayout title="Dashboard" activeMenu="dashboard">
+	<div class="overview-bar">
+		<div class="overview-left">
+			<h2 class="section-heading">Overview</h2>
+			<span class="pill-info" id="overview-be-pill">BE: http://localhost:3500</span>
+		</div>
+		<div class="overview-actions">
+			<div class="range-group">
+				<button type="button" class="range-btn">7D</button>
+				<button type="button" class="range-btn active">30D</button>
+				<button type="button" class="range-btn">90D</button>
+			</div>
+			<button type="button" class="btn-primary" id="btn-refresh">REFRESH</button>
+		</div>
+	</div>
+
+	<StatCards />
+
+	<div class="charts-row">
+		<TrendsChart />
+		<StatusDonut />
+	</div>
+
+	<div class="bottom-row">
+		<CategoryBar />
+		<RecentRuns />
+	</div>
+</DashboardLayout>
+
+<script>
+	const BE_URL = "http://localhost:3500";
+
+	function getAuthHeaders(): Record<string, string> {
+		const token = localStorage.getItem("auth_token");
+		return token ? { Authorization: `Bearer ${token}` } : {};
+	}
+
+	async function checkBackendHealth() {
+		const badge = document.getElementById("be-status-badge");
+		if (!badge) return;
+		try {
+			const res = await fetch(`${BE_URL}/health`);
+			if (res.ok) {
+				badge.textContent = "BE Terhubung";
+				badge.className = "status-badge connected";
+			} else {
+				badge.textContent = "BE Bermasalah";
+				badge.className = "status-badge disconnected";
+			}
+		} catch {
+			badge.textContent = "BE Terputus";
+			badge.className = "status-badge disconnected";
+		}
+	}
+
+	async function loadDashboardData() {
+		const headers = getAuthHeaders();
+		if (!headers.Authorization) {
+			const listEl = document.getElementById("recent-runs-list");
+			if (listEl) {
+				listEl.innerHTML = `<div class="recent-row"><div class="row-info"><div class="row-name">Belum login</div><div class="row-meta"><a href="/login" style="color:#5b8def;">Login dulu</a> untuk memuat data live dari BE.</div></div></div>`;
+			}
+			return;
+		}
+
+		try {
+			const [statsRes, runsRes, schedRes, scenRes] = await Promise.all([
+				fetch(`${BE_URL}/api/v1/dashboard/stats`, { headers }),
+				fetch(`${BE_URL}/api/v1/scenarios/runs?limit=5`, { headers }),
+				fetch(`${BE_URL}/api/v1/schedules`, { headers }),
+				fetch(`${BE_URL}/api/v1/scenarios`, { headers }),
+			]);
+
+			const setVal = (id: string, val: unknown) => {
+				const el = document.getElementById(id);
+				if (el && val !== undefined && val !== null) el.textContent = String(val);
+			};
+
+			if (statsRes.ok) {
+				const stats = await statsRes.json();
+				const ok = Number(stats.completed_runs ?? 0);
+				const run = Number(stats.running_runs ?? 0);
+				const fail = Number(stats.failed_runs ?? 0);
+				const total = ok + run + fail;
+
+				setVal("stat-scenarios", stats.total_scenarios ?? stats.scenarios ?? 0);
+				setVal("stat-runs", stats.total_runs ?? stats.runs ?? 0);
+				setVal("stat-items", stats.total_items ?? stats.scraped_items ?? 0);
+				setVal("donut-success", ok);
+				setVal("donut-running", run);
+				setVal("donut-failed", fail);
+
+				const ring = document.getElementById("donut-ring");
+				if (ring) {
+					if (total === 0) {
+						ring.style.background = "conic-gradient(#1f2937 0deg 360deg)";
+					} else {
+						const d1 = (ok / total) * 360;
+						const d2 = d1 + (run / total) * 360;
+						ring.style.background = `conic-gradient(#10b981 0deg ${d1}deg, #5b8def ${d1}deg ${d2}deg, #dc2626 ${d2}deg 360deg)`;
+					}
+				}
+
+				const line = document.getElementById("trend-line");
+				const area = document.getElementById("trend-area");
+				if (line && area) {
+					if (total === 0) {
+						line.setAttribute("points", "0,140 500,140");
+						area.setAttribute("d", "M 0 140 L 500 140 L 500 150 L 0 150 Z");
+					} else {
+						const y = Math.max(25, 140 - Math.min(total, 10) * 11);
+						line.setAttribute("points", `0,140 160,140 320,140 500,${y}`);
+						area.setAttribute("d", `M 0 140 L 160 140 L 320 140 L 500 ${y} L 500 150 L 0 150 Z`);
+					}
+				}
+			}
+
+			if (scenRes.ok) {
+				const scenData = await scenRes.json();
+				const scens = Array.isArray(scenData) ? scenData : scenData.scenarios || [];
+				const barsEl = document.getElementById("category-bars");
+				if (barsEl) {
+					if (scens.length === 0) {
+						barsEl.innerHTML = `<p style="color:#9ca3af; font-size:13px; margin:auto;">Belum ada scenario.</p>`;
+					} else {
+						barsEl.style.gridTemplateColumns = `repeat(${Math.min(scens.length, 5)}, 1fr)`;
+						barsEl.innerHTML = scens
+							.slice(0, 5)
+							.map(
+								(s: Record<string, unknown>) =>
+									`<div class="bar-col"><div class="bar-track"><div class="bar-fill" style="height: 65%"></div></div><span class="bar-label">${s.name || "Scenario"}</span></div>`,
+							)
+							.join("");
+					}
+				}
+			}
+
+			if (schedRes.ok) {
+				const schedData = await schedRes.json();
+				const scheds = Array.isArray(schedData) ? schedData : schedData.schedules || [];
+				const activeCount = scheds.filter((s: Record<string, unknown>) => s.enabled !== false).length;
+				setVal("stat-schedules", activeCount);
+			}
+
+			if (runsRes.ok) {
+				const runsData = await runsRes.json();
+				const runs = Array.isArray(runsData) ? runsData : runsData.runs || runsData.items || [];
+				const listEl = document.getElementById("recent-runs-list");
+				const countEl = document.getElementById("recent-count");
+				if (countEl) countEl.textContent = `${runs.length} item`;
+				if (listEl && runs.length > 0) {
+					listEl.innerHTML = runs
+						.slice(0, 5)
+						.map((r: Record<string, unknown>) => {
+							const status = String(r.status || "running").toLowerCase();
+							const pillClass = status.includes("fail") ? "failed" : status.includes("succ") || status.includes("comp") ? "success" : "running";
+							return `<div class="recent-row"><div class="row-info"><div class="row-name">${r.scenario_name || r.scenario_id || r.id || "Run"}</div><div class="row-meta">${r.created_at || r.started_at || ""}</div></div><div class="row-actions"><span class="pill ${pillClass}">${status}</span></div></div>`;
+						})
+						.join("");
+				}
+			}
+		} catch (err) {
+			console.error("Failed to load dashboard data:", err);
+		}
+	}
+
+	async function refreshAll() {
+		await checkBackendHealth();
+		await loadDashboardData();
+	}
+
+	refreshAll();
+	document.getElementById("btn-refresh")?.addEventListener("click", refreshAll);
+
+	document.querySelectorAll<HTMLButtonElement>(".range-btn").forEach((btn) => {
+		btn.addEventListener("click", () => {
+			document.querySelectorAll(".range-btn").forEach((b) => b.classList.remove("active"));
+			btn.classList.add("active");
+			refreshAll();
+		});
+	});
+</script>
+
+<style>
+	.overview-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 18px;
+		gap: 12px;
+		flex-wrap: wrap;
+	}
+
+	.overview-left {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.section-heading {
+		margin: 0;
+		font-size: 16px;
+		font-weight: 700;
+		color: #f9fafb;
+	}
+
+	.pill-info {
+		font-size: 12px;
+		padding: 4px 10px;
+		border-radius: 999px;
+		background: rgba(91, 141, 239, 0.15);
+		color: #93c5fd;
+		font-weight: 600;
+	}
+
+	.overview-actions {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.range-group {
+		display: flex;
+		background: #111827;
+		border: 1px solid #1f2937;
+		border-radius: 999px;
+		padding: 2px;
+	}
+
+	.range-btn {
+		border: none;
+		background: transparent;
+		padding: 5px 10px;
+		font-size: 12px;
+		font-weight: 600;
+		color: #9ca3af;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+
+	.range-btn.active {
+		background: rgba(91, 141, 239, 0.2);
+		color: #93c5fd;
+	}
+
+	.btn-primary {
+		background: #5b8def;
+		color: #ffffff;
+		border: none;
+		padding: 8px 14px;
+		border-radius: 999px;
+		font-size: 12px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.btn-primary:hover {
+		background: #4a7cde;
+	}
+
+	.charts-row {
+		display: grid;
+		grid-template-columns: 2fr 1fr;
+		gap: 16px;
+		margin-top: 16px;
+	}
+
+	.bottom-row {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 16px;
+		margin-top: 16px;
+	}
+
+	@media (max-width: 1024px) {
+		.charts-row,
+		.bottom-row {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

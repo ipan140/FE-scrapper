@@ -1,0 +1,215 @@
+---
+export interface Props {
+	title?: string;
+}
+
+const { title = "Dashboard" } = Astro.props;
+---
+
+<header class="topbar">
+	<div class="topbar-left" style="display:flex; align-items:center; gap:12px;">
+		<button type="button" id="sidebar-toggle-btn" class="hamburger-btn" aria-label="Toggle sidebar">☰</button>
+		<h1 class="page-title">{title}</h1>
+	</div>
+
+	<div class="topbar-right">
+		<div class="search-box">
+			<input type="search" placeholder="Cari scenario, run, item..." aria-label="Search" />
+		</div>
+		<div class="user-menu-wrap">
+			<button type="button" class="user-pill" id="user-menu-btn">
+				<span class="user-avatar" id="topbar-avatar">A</span>
+				<span class="user-name" id="topbar-username">Admin</span>
+			</button>
+			<div class="user-dropdown" id="user-dropdown" hidden>
+				<a href="/dashboard/profile" class="dropdown-item">Profil Saya</a>
+				<button type="button" class="dropdown-item danger" id="btn-signout">Sign out</button>
+			</div>
+		</div>
+	</div>
+</header>
+
+<style>
+	.topbar {
+		height: 64px;
+		background: #0f172a;
+		border-bottom: 1px solid #1f2937;
+		padding: 0 24px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+	}
+
+	.hamburger-btn {
+		background: transparent;
+		border: 1px solid #1f2937;
+		color: #e5e7eb;
+		width: 34px;
+		height: 34px;
+		border-radius: 8px;
+		font-size: 16px;
+		cursor: pointer;
+		display: grid;
+		place-items: center;
+	}
+
+	.hamburger-btn:hover {
+		background: #1f2937;
+	}
+
+	.page-title {
+		margin: 0;
+		font-size: 18px;
+		font-weight: 700;
+		color: #f9fafb;
+	}
+
+	.topbar-right {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.search-box input {
+		width: 240px;
+		padding: 8px 14px;
+		border-radius: 999px;
+		border: 1px solid #1f2937;
+		background: #111827;
+		color: #e5e7eb;
+		font-size: 13px;
+		outline: none;
+	}
+
+	.search-box input:focus {
+		border-color: #5b8def;
+		background: #0b0f17;
+	}
+
+	.status-badge {
+		font-size: 12px;
+		font-weight: 600;
+		padding: 5px 10px;
+		border-radius: 999px;
+	}
+
+	.status-badge.checking {
+		background: #f3f4f6;
+		color: #4b5563;
+	}
+
+	.status-badge.connected {
+		background: #dcfce7;
+		color: #166534;
+	}
+
+	.status-badge.disconnected {
+		background: #fee2e2;
+		color: #991b1b;
+	}
+
+	.user-menu-wrap {
+		position: relative;
+	}
+
+	.user-pill {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 10px 4px 4px;
+		border: 1px solid #1f2937;
+		background: transparent;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+
+	.user-dropdown {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 8px);
+		width: 170px;
+		background: #111827;
+		border: 1px solid #1f2937;
+		border-radius: 10px;
+		padding: 6px;
+		box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+		z-index: 50;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.user-dropdown[hidden] {
+		display: none;
+	}
+
+	.dropdown-item {
+		display: block;
+		width: 100%;
+		text-align: left;
+		padding: 8px 10px;
+		border-radius: 6px;
+		border: none;
+		background: transparent;
+		color: #e5e7eb;
+		font-size: 13px;
+		text-decoration: none;
+		cursor: pointer;
+	}
+
+	.dropdown-item:hover {
+		background: #1f2937;
+	}
+
+	.dropdown-item.danger {
+		color: #fca5a5;
+	}
+
+	.user-avatar {
+		width: 26px;
+		height: 26px;
+		border-radius: 999px;
+		background: #5b8def;
+		color: #ffffff;
+		font-size: 12px;
+		font-weight: 700;
+		display: grid;
+		place-items: center;
+	}
+
+	.user-name {
+		font-size: 13px;
+		font-weight: 600;
+		color: #e5e7eb;
+	}
+</style>
+
+<script>
+	import { fetchBeJson, getAuthHeaders } from "../../lib/api";
+
+	const menuBtn = document.getElementById("user-menu-btn");
+	const dropdown = document.getElementById("user-dropdown");
+	menuBtn?.addEventListener("click", () => {
+		if (dropdown) dropdown.hidden = !dropdown.hidden;
+	});
+	document.getElementById("btn-signout")?.addEventListener("click", () => {
+		localStorage.removeItem("auth_token");
+		window.location.href = "/login";
+	});
+
+	async function loadTopbarUser() {
+		if (!getAuthHeaders().Authorization) return;
+		try {
+			const user = await fetchBeJson<Record<string, string>>("/api/v1/auth/me");
+			const nameEl = document.getElementById("topbar-username");
+			const avatarEl = document.getElementById("topbar-avatar");
+			const name = user.name || user.email || "User";
+			if (nameEl) nameEl.textContent = name;
+			if (avatarEl) avatarEl.textContent = name.charAt(0).toUpperCase();
+		} catch {
+			// ignore if token invalid
+		}
+	}
+	loadTopbarUser();
+</script>

@@ -1,0 +1,100 @@
+---
+export interface StatItem {
+	label: string;
+	value: string | number;
+	subtext: string;
+	id?: string;
+}
+
+export interface Props {
+	stats?: StatItem[];
+}
+
+const defaultStats: StatItem[] = [
+	{ id: "stat-scenarios", label: "TOTAL SCENARIOS", value: 0, subtext: "Scenario terdaftar" },
+	{ id: "stat-runs", label: "TOTAL RUNS", value: 0, subtext: "Eksekusi scraping" },
+	{ id: "stat-items", label: "SCRAPED ITEMS", value: 0, subtext: "Data tersimpan" },
+	{ id: "stat-schedules", label: "ACTIVE SCHEDULES", value: 0, subtext: "Cron aktif" },
+];
+
+const { stats = defaultStats } = Astro.props;
+---
+
+<section class="stats-grid">
+	{
+		stats.map((stat) => (
+			<div class="card stat-card">
+				<div class="stat-header">
+					<span class="stat-label">{stat.label}</span>
+					<span class="stat-icon">●</span>
+				</div>
+				<div class="stat-value" id={stat.id}>
+					{stat.value}
+				</div>
+				<div class="stat-sub">{stat.subtext}</div>
+			</div>
+		))
+	}
+</section>
+
+<style>
+	.stats-grid {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 16px;
+	}
+
+	.stat-card {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.stat-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.stat-label {
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		color: #9ca3af;
+	}
+
+	.stat-icon {
+		width: 28px;
+		height: 28px;
+		border-radius: 8px;
+		background: rgba(91, 141, 239, 0.15);
+		color: #5b8def;
+		display: grid;
+		place-items: center;
+		font-size: 12px;
+	}
+
+	.stat-value {
+		font-size: 28px;
+		font-weight: 800;
+		color: #f9fafb;
+		line-height: 1.1;
+	}
+
+	.stat-sub {
+		font-size: 12px;
+		color: #9ca3af;
+	}
+
+	@media (max-width: 1024px) {
+		.stats-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 600px) {
+		.stats-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

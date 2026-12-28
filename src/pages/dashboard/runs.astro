@@ -1,0 +1,133 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Runs & Items" activeMenu="runs">
+	<div class="card" style="margin-bottom: 16px;">
+		<div class="page-head">
+			<h2>Riwayat Runs</h2>
+			<button type="button" class="btn-primary" id="btn-reload">Refresh</button>
+		</div>
+		<div id="runs-list" class="list-box">Memuat runs...</div>
+	</div>
+
+	<div class="card">
+		<h2 style="margin:0 0 14px; font-size:16px;">Scraped Items Terbaru</h2>
+		<div id="items-list" class="list-box">Memuat items...</div>
+	</div>
+</DashboardLayout>
+
+<script>
+	import { BE_URL, checkHealth, fetchBeJson, getAuthHeaders } from "../../lib/api";
+	import { confirmDelete, toastError, toastSuccess } from "../../lib/swal";
+
+	async function loadAll() {
+		await checkHealth();
+		const runsEl = document.getElementById("runs-list");
+		const itemsEl = document.getElementById("items-list");
+		if (!runsEl || !itemsEl) return;
+		try {
+			const [runsData, itemsData] = await Promise.all([
+				fetchBeJson<unknown>("/api/v1/scenarios/runs?limit=20"),
+				fetchBeJson<unknown>("/api/v1/scenarios/items?limit=20"),
+			]);
+
+			const runs = Array.isArray(runsData) ? runsData : (runsData as Record<string, unknown[]>).runs || [];
+			runsEl.innerHTML =
+				runs.length === 0
+					? `<p class="muted">Belum ada riwayat run.</p>`
+					: runs
+							.map(
+								(r: Record<string, unknown>) => `
+						<div class="row-item">
+							<div>
+								<div class="row-title">${r.scenario_name || r.scenario_id || r.id}</div>
+								<div class="row-sub">${r.created_at || r.started_at || "-"}</div>
+							</div>
+							<div class="btn-group">
+								<span class="badge">${r.status || "unknown"}</span>
+								<button type="button" class="btn-sm btn-ghost" data-export-run="${r.id}">Export</button>
+								<button type="button" class="btn-sm btn-danger" data-del-run="${r.id}">Hapus</button>
+							</div>
+						</div>`,
+							)
+							.join("");
+
+			runsEl.querySelectorAll<HTMLButtonElement>("[data-export-run]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					try {
+						const res = await fetch(`${BE_URL}/api/v1/scenarios/runs/${btn.dataset.exportRun}/export`, {
+							headers: getAuthHeaders(),
+						});
+						if (!res.ok) throw new Error(`HTTP ${res.status}`);
+						const blob = await res.blob();
+						const url = URL.createObjectURL(blob);
+						const a = document.createElement("a");
+						a.href = url;
+						a.download = `run-${btn.dataset.exportRun}.json`;
+						a.click();
+						URL.revokeObjectURL(url);
+						toastSuccess("File export berhasil diunduh.");
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal export run.");
+					}
+				});
+			});
+
+			runsEl.querySelectorAll<HTMLButtonElement>("[data-del-run]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					if (!(await confirmDelete())) return;
+					try {
+						await fetchBeJson(`/api/v1/scenarios/runs/${btn.dataset.delRun}`, { method: "DELETE" });
+						toastSuccess("Riwayat run dihapus.");
+						loadAll();
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal menghapus run.");
+					}
+				});
+			});
+
+			const items = Array.isArray(itemsData) ? itemsData : (itemsData as Record<string, unknown[]>).items || [];
+			itemsEl.innerHTML =
+				items.length === 0
+					? `<p class="muted">Belum ada scraped items.</p>`
+					: items
+							.map(
+								(it: Record<string, unknown>) => `
+						<div class="row-item">
+							<div>
+								<div class="row-title">${it.title || it.url || it.id}</div>
+								<div class="row-sub">${it.created_at || "-"}</div>
+							</div>
+						</div>`,
+							)
+							.join("");
+		} catch (err) {
+			const msg =
+				err instanceof Error && err.message === "UNAUTHORIZED"
+					? `<p class="muted">Silakan <a href="/login" style="color:#5b8def;">login</a> terlebih dahulu.</p>`
+					: `<p class="muted">Gagal memuat data.</p>`;
+			runsEl.innerHTML = msg;
+			itemsEl.innerHTML = msg;
+		}
+	}
+
+	loadAll();
+	document.getElementById("btn-reload")?.addEventListener("click", loadAll);
+</script>
+
+<style>
+	.page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+	.page-head h2 { margin: 0; font-size: 16px; }
+	.btn-primary { background: #5b8def; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+	.list-box { display: flex; flex-direction: column; gap: 10px; }
+	:global(.btn-group) { display: flex; gap: 6px; align-items: center; }
+	:global(.btn-sm) { background: #5b8def; color: #fff; border: none; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; cursor: pointer; text-decoration: none; }
+	:global(.btn-ghost) { background: #1f2937; }
+	:global(.btn-danger) { background: #dc2626; }
+	:global(.row-item) { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #1f2937; border-radius: 10px; background: #0b0f17; }
+	:global(.row-title) { font-weight: 600; font-size: 14px; }
+	:global(.row-sub) { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+	:global(.badge) { font-size: 11px; padding: 4px 10px; border-radius: 999px; background: rgba(91, 141, 239, 0.2); color: #93c5fd; font-weight: 600; }
+	:global(.muted) { color: #9ca3af; font-size: 13px; }
+</style>

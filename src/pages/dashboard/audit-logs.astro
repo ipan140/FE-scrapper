@@ -1,0 +1,63 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Audit Logs" activeMenu="audit">
+	<div class="card">
+		<div class="page-head">
+			<h2>Audit Logs</h2>
+			<button type="button" class="btn-primary" id="btn-reload">Refresh</button>
+		</div>
+		<div id="audit-list" class="list-box">Memuat audit logs...</div>
+	</div>
+</DashboardLayout>
+
+<script>
+	import { checkHealth, fetchBeJson } from "../../lib/api";
+
+	async function loadAuditLogs() {
+		await checkHealth();
+		const el = document.getElementById("audit-list");
+		if (!el) return;
+		try {
+			const data = await fetchBeJson<unknown>("/api/v1/audit-logs");
+			const items = Array.isArray(data) ? data : (data as Record<string, unknown[]>).logs || [];
+			if (items.length === 0) {
+				el.innerHTML = `<p class="muted">Belum ada audit log.</p>`;
+				return;
+			}
+			el.innerHTML = items
+				.map(
+					(a: Record<string, unknown>) => `
+					<div class="row-item">
+						<div>
+							<div class="row-title">${a.action || a.event || a.id}</div>
+							<div class="row-sub">${a.created_at || "-"}</div>
+						</div>
+						<span class="badge">${a.actor || "system"}</span>
+					</div>`,
+				)
+				.join("");
+		} catch (err) {
+			el.innerHTML =
+				err instanceof Error && err.message === "UNAUTHORIZED"
+					? `<p class="muted">Silakan <a href="/login" style="color:#5b8def;">login</a> terlebih dahulu.</p>`
+					: `<p class="muted">Gagal memuat audit logs.</p>`;
+		}
+	}
+
+	loadAuditLogs();
+	document.getElementById("btn-reload")?.addEventListener("click", loadAuditLogs);
+</script>
+
+<style>
+	.page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+	.page-head h2 { margin: 0; font-size: 16px; }
+	.btn-primary { background: #5b8def; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+	.list-box { display: flex; flex-direction: column; gap: 10px; }
+	:global(.row-item) { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #1f2937; border-radius: 10px; background: #0b0f17; }
+	:global(.row-title) { font-weight: 600; font-size: 14px; }
+	:global(.row-sub) { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+	:global(.badge) { font-size: 11px; padding: 4px 10px; border-radius: 999px; background: rgba(91, 141, 239, 0.2); color: #93c5fd; font-weight: 600; }
+	:global(.muted) { color: #9ca3af; font-size: 13px; }
+</style>

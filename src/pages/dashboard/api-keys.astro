@@ -1,0 +1,104 @@
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="API Keys" activeMenu="apikeys">
+	<div class="card" style="margin-bottom: 16px;">
+		<h2 style="margin:0 0 12px; font-size:15px;">Buat API Key Baru</h2>
+		<form id="create-key-form" class="inline-form">
+			<input type="text" name="name" placeholder="Nama API Key (misal: CI/CD)" required />
+			<button type="submit" class="btn-primary">Buat Key</button>
+		</form>
+	</div>
+
+	<div class="card">
+		<div class="page-head">
+			<h2>API Keys</h2>
+			<button type="button" class="btn-primary" id="btn-reload">Refresh</button>
+		</div>
+		<div id="apikeys-list" class="list-box">Memuat API keys...</div>
+	</div>
+</DashboardLayout>
+
+<script>
+	import { checkHealth, fetchBeJson } from "../../lib/api";
+	import { confirmDelete, toastError, toastSuccess } from "../../lib/swal";
+
+	async function loadApiKeys() {
+		await checkHealth();
+		const el = document.getElementById("apikeys-list");
+		if (!el) return;
+		try {
+			const data = await fetchBeJson<unknown>("/api/v1/api-keys");
+			const items = Array.isArray(data) ? data : (data as Record<string, unknown[]>).api_keys || [];
+			if (items.length === 0) {
+				el.innerHTML = `<p class="muted">Belum ada API key.</p>`;
+				return;
+			}
+			el.innerHTML = items
+				.map(
+					(k: Record<string, unknown>) => `
+					<div class="row-item">
+						<div>
+							<div class="row-title">${k.name || k.id}</div>
+							<div class="row-sub">Prefix: ${k.key_prefix || k.prefix || "***"}</div>
+						</div>
+						<button type="button" class="btn-sm btn-danger" data-del="${k.id}">Hapus</button>
+					</div>`,
+				)
+				.join("");
+
+			el.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((btn) => {
+				btn.addEventListener("click", async () => {
+					if (!(await confirmDelete())) return;
+					try {
+						await fetchBeJson(`/api/v1/api-keys/${btn.dataset.del}`, { method: "DELETE" });
+						toastSuccess("API Key dihapus.");
+						loadApiKeys();
+					} catch (err) {
+						toastError(err instanceof Error ? err.message : "Gagal menghapus API Key.");
+					}
+				});
+			});
+		} catch (err) {
+			el.innerHTML =
+				err instanceof Error && err.message === "UNAUTHORIZED"
+					? `<p class="muted">Silakan <a href="/login" style="color:#5b8def;">login</a> terlebih dahulu.</p>`
+					: `<p class="muted">Gagal memuat API keys.</p>`;
+		}
+	}
+
+	const form = document.getElementById("create-key-form") as HTMLFormElement | null;
+	form?.addEventListener("submit", async (e) => {
+		e.preventDefault();
+		const fd = new FormData(form);
+		try {
+			await fetchBeJson("/api/v1/api-keys", {
+				method: "POST",
+				body: JSON.stringify({ name: String(fd.get("name") || "") }),
+			});
+			form.reset();
+			toastSuccess("API Key berhasil dibuat!");
+			loadApiKeys();
+		} catch (err) {
+			toastError(err instanceof Error ? err.message : "Gagal membuat API Key.");
+		}
+	});
+
+	loadApiKeys();
+	document.getElementById("btn-reload")?.addEventListener("click", loadApiKeys);
+</script>
+
+<style>
+	.inline-form { display: flex; gap: 10px; flex-wrap: wrap; }
+	.inline-form input { flex: 1; min-width: 180px; padding: 8px 12px; border-radius: 8px; border: 1px solid #1f2937; background: #0b0f17; color: #e5e7eb; font-size: 13px; }
+	.page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+	.page-head h2 { margin: 0; font-size: 16px; }
+	.btn-primary, :global(.btn-sm) { background: #5b8def; color: #fff; border: none; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+	:global(.btn-danger) { background: #dc2626; }
+	.list-box { display: flex; flex-direction: column; gap: 10px; }
+	:global(.row-item) { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #1f2937; border-radius: 10px; background: #0b0f17; }
+	:global(.row-title) { font-weight: 600; font-size: 14px; }
+	:global(.row-sub) { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+	:global(.muted) { color: #9ca3af; font-size: 13px; }
+</style>
