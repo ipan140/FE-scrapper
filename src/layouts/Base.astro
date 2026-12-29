@@ -9,9 +9,10 @@ interface Props {
 	ogType?: string;
 	/** JSON-LD blocks for this page. Emitted verbatim into <head>. */
 	schema?: Record<string, unknown>[];
+	hideChrome?: boolean;
 }
 
-const { title, description, image, ogType = "website", schema = [] } = Astro.props;
+const { title, description, image, ogType = "website", schema = [], hideChrome = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
 const home = url();
 ---
@@ -48,41 +49,35 @@ const home = url();
 		}
 	</head>
 	<body>
-		<div class="banner">
-			Example project built with <a
-				href="https://draftbase.co"
-				target="_blank"
-				rel="noopener">Draftbase CMS</a
-			> — a starter you can customize.
-		</div>
-
-		<header class="site">
-			<div>
-				<a class="brand" href={home}>{SITE_NAME}</a>
-				<nav>
-					<a href={home}>Posts</a>
-					<a href={`${home}#faq`}>FAQ</a>
-					<a href={url("rss.xml")}>RSS</a>
-					<a href={url("dashboard")}>Dashboard</a>
-					<a href={url("login")} style="padding: 6px 12px; background: #0d5c3e; color: #fff; border-radius: 6px; font-weight: 600;">Login</a>
-				</nav>
-			</div>
-		</header>
+		{
+			!hideChrome && (
+				<header class="site">
+					<div>
+						<a class="brand" href={home}>{SITE_NAME}</a>
+						<nav>
+							<a href={`${home}#features`}>Features</a>
+							<a href={`${home}#faq`}>FAQ</a>
+							<a href={url("dashboard")}>Dashboard</a>
+							<a href={url("login")} style="padding: 6px 14px; background: #0d5c3e; color: #fff; border-radius: 6px; font-weight: 600;">Login</a>
+						</nav>
+					</div>
+				</header>
+			)
+		}
 
 		<main><slot /></main>
 
-		<footer class="site">
-			<p>
-				© {new Date().getFullYear()}
-				{SITE_NAME}. <a href={url("rss.xml")}>RSS</a>
-			</p>
-			<p>
-				Built as an example with <a
-					href="https://draftbase.co"
-					target="_blank"
-					rel="noopener">Draftbase CMS</a
-				>
-			</p>
-		</footer>
+		{
+			!hideChrome && (
+				<footer class="site">
+					<p>
+						© {new Date().getFullYear()} {SITE_NAME}. All rights reserved.
+					</p>
+					<p>
+						High-performance scraping engine built with Rust &amp; Astro.
+					</p>
+				</footer>
+			)
+		}
 	</body>
 </html>

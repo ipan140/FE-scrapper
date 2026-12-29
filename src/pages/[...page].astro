@@ -1,110 +1,120 @@
 ---
-import type { GetStaticPaths, Page } from "astro";
+import type { GetStaticPaths } from "astro";
 import Base from "../layouts/Base.astro";
-import PostCard from "../components/PostCard.astro";
-import {
-	SITE_DESCRIPTION,
-	SITE_NAME,
-	getAll,
-	getPosts,
-	url,
-	type DbEntry,
-	type Faq,
-	type Post,
-} from "../lib/draftbase";
+import { SITE_DESCRIPTION, SITE_NAME, url } from "../lib/draftbase";
 
-// Emits `/` for page 1 and `/2`, `/3`, ... for the rest.
-export const getStaticPaths: GetStaticPaths = async ({ paginate }) => {
-	const [posts, faqs] = await Promise.all([getPosts(), getAll<Faq>("faq")]);
-	const ordered = faqs.sort((a, b) => (a.fields.order ?? 0) - (b.fields.order ?? 0));
-	return paginate(posts, { pageSize: 5, props: { faqs: ordered } });
+export const getStaticPaths: GetStaticPaths = async () => {
+	return [{ params: { page: undefined } }];
 };
 
-const { page, faqs } = Astro.props as { page: Page<DbEntry<Post>>; faqs: DbEntry<Faq>[] };
-const site = new URL(url(), Astro.site).href;
-const isFirstPage = page.currentPage === 1;
-
-const schema: Record<string, unknown>[] = [
+const features = [
 	{
-		"@context": "https://schema.org",
-		"@type": "Blog",
-		name: SITE_NAME,
-		description: SITE_DESCRIPTION,
-		url: site,
-		blogPost: page.data.map((post) => ({
-			"@type": "BlogPosting",
-			headline: post.fields.title,
-			description: post.fields.excerpt,
-			datePublished: post.fields.publishedDate ?? post.publishedAt,
-			url: new URL(url(`posts/${post.fields.slug}`), Astro.site).href,
-		})),
+		badge: "ENGINE",
+		title: "Headless Browser & Stealth",
+		description:
+			"Powered by Rust and Chromium CDP with human-like interactions, persistent session cookies, and anti-detection.",
+	},
+	{
+		badge: "AUTOMATION",
+		title: "Scheduled Scenarios",
+		description:
+			"Configure reusable scraping scenarios, run them on cron schedules, and monitor execution status in real time.",
+	},
+	{
+		badge: "INTEGRATION",
+		title: "Webhooks & Analytics",
+		description:
+			"Receive instant webhook payloads on run completion, inspect audit logs, and track success trends from the dashboard.",
 	},
 ];
-// Only the first page carries the FAQ block — duplicating it across the archive would put
-// the same answers on several URLs.
-if (isFirstPage && faqs.length > 0) {
-	schema.push({
-		"@context": "https://schema.org",
-		"@type": "FAQPage",
-		mainEntity: faqs.map((faq) => ({
-			"@type": "Question",
-			name: faq.fields.question,
-			acceptedAnswer: { "@type": "Answer", text: faq.fields.answer },
-		})),
-	});
-}
+
+const faqs = [
+	{
+		question: "How does Scraper Rust handle dynamic websites?",
+		answer:
+			"It drives a real headless Chromium browser via CDP, executes JavaScript, handles pagination, and simulates human-like scrolling and clicks.",
+	},
+	{
+		question: "Can I schedule scraping jobs automatically?",
+		answer:
+			"Yes. From the Dashboard, you can create Schedules with cron expressions and attach them to any saved Scenario.",
+	},
+	{
+		question: "How do I receive scraped data or run alerts?",
+		answer:
+			"You can configure Webhooks in the Dashboard to send real-time HTTP notifications whenever a run succeeds or fails.",
+	},
+];
 ---
 
-<Base
-	title={isFirstPage ? `${SITE_NAME} — a blog about building things` : `${SITE_NAME} — page ${page.currentPage}`}
-	description={SITE_DESCRIPTION}
-	schema={schema}
->
-	<section class="hero">
-		<h1>Notes on building things well</h1>
+<Base title={`${SITE_NAME} — Automated Web Scraping Platform`} description={SITE_DESCRIPTION}>
+	<section class="hero" style="padding: 72px 24px 48px;">
+		<span
+			style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(13,92,62,0.18);color:#34d399;font-size:12px;font-weight:600;letter-spacing:0.04em;margin-bottom:16px;"
+		>
+			RUST-POWERED WEB SCRAPING
+		</span>
+		<h1>Automate Web Scraping at Scale</h1>
 		<p>{SITE_DESCRIPTION}</p>
-	</section>
-
-	<section id="posts" class="wrap" style="padding-bottom:48px">
-		<ul class="posts">
-			{page.data.map((post) => <PostCard post={post} />)}
-		</ul>
-
-		{
-			page.data.length === 0 && (
-				<p class="muted">
-					No published posts yet. Run <code>npm run seed</code>.
-				</p>
-			)
-		}
-
-		<nav class="pagination">
-			{page.url.prev ? <a href={page.url.prev}>← Newer</a> : <span />}
-			{page.url.next ? <a href={page.url.next}>Older →</a> : <span />}
-		</nav>
-	</section>
-
-	<section id="subscribe" class="panel">
-		<div>
-			<h2>Get new posts by email</h2>
-			<p class="muted">No spam. Unsubscribe anytime.</p>
-			<p>
-				<a class="button" href={url("rss.xml")}>Subscribe via RSS</a>
-			</p>
+		<div style="display:flex;gap:12px;justify-content:center;margin-top:24px;flex-wrap:wrap;">
+			<a
+				href={url("dashboard")}
+				style="padding:10px 20px;background:#0d5c3e;color:#fff;border-radius:8px;font-weight:600;text-decoration:none;"
+			>
+				Open Dashboard
+			</a>
+			<a
+				href={url("login")}
+				style="padding:10px 20px;border:1px solid var(--border-default);color:var(--text-primary);border-radius:8px;font-weight:600;text-decoration:none;"
+			>
+				Sign In
+			</a>
 		</div>
 	</section>
 
-	{
-		isFirstPage && faqs.length > 0 && (
-			<section id="faq" class="faq">
-				<h2 class="section-title">Frequently asked questions</h2>
-				{faqs.map((faq) => (
-					<details>
-						<summary>{faq.fields.question}</summary>
-						<div>{faq.fields.answer}</div>
+	<section id="features" class="wrap" style="padding-bottom:64px;">
+		<div
+			style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;"
+		>
+			{
+				features.map((item) => (
+					<div
+						style="background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);padding:24px;"
+					>
+						<span style="display:inline-block;font-size:11px;font-weight:700;letter-spacing:0.06em;color:#34d399;margin-bottom:10px;">
+							{item.badge}
+						</span>
+						<h2 style="font-size:18px;margin:0 0 8px;color:var(--text-primary);">
+							{item.title}
+						</h2>
+						<p style="font-size:14px;line-height:1.6;color:var(--text-secondary);margin:0;">
+							{item.description}
+						</p>
+					</div>
+				))
+			}
+		</div>
+	</section>
+
+	<section id="faq" class="wrap" style="padding-bottom:72px;max-width:720px;">
+		<h2 style="text-align:center;font-size:28px;margin-bottom:24px;">
+			Frequently asked questions
+		</h2>
+		<div style="display:flex;flex-direction:column;gap:12px;">
+			{
+				faqs.map((faq) => (
+					<details
+						style="background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:16px 20px;"
+					>
+						<summary style="cursor:pointer;font-weight:600;color:var(--text-primary);">
+							{faq.question}
+						</summary>
+						<p style="margin:12px 0 0;color:var(--text-secondary);font-size:14px;line-height:1.6;">
+							{faq.answer}
+						</p>
 					</details>
-				))}
-			</section>
-		)
-	}
+				))
+			}
+		</div>
+	</section>
 </Base>

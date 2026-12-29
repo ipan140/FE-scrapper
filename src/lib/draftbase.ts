@@ -13,9 +13,9 @@ const client = apiKey
 		})
 	: null;
 
-export const SITE_NAME = "Field Notes";
+export const SITE_NAME = "Scraper Rust";
 export const SITE_DESCRIPTION =
-	"Short, practical posts on writing things down, reviewing your week, and shipping often.";
+	"High-performance Rust web scraping platform with automated scheduling, scenario management, and real-time analytics.";
 
 /** The API returns entry-level `tags`; the SDK's `Entry` type doesn't declare them yet. */
 export type DbEntry<Fields> = Entry<Fields> & { tags: string[] };
