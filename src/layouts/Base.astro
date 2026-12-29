@@ -57,8 +57,8 @@ const home = url();
 						<nav>
 							<a href={`${home}#features`}>Features</a>
 							<a href={`${home}#faq`}>FAQ</a>
-							<a href={url("dashboard")}>Dashboard</a>
-							<a href={url("login")} style="padding: 6px 14px; background: #0d5c3e; color: #fff; border-radius: 6px; font-weight: 600;">Login</a>
+							<a id="nav-dashboard" href={url("dashboard")} style="display: none; padding: 6px 14px; background: #0d5c3e; color: #fff; border-radius: 6px; font-weight: 600;">Dashboard</a>
+							<a id="nav-login" href={url("login")} style="padding: 6px 14px; background: #0d5c3e; color: #fff; border-radius: 6px; font-weight: 600;">Login</a>
 						</nav>
 					</div>
 				</header>
@@ -79,5 +79,13 @@ const home = url();
 				</footer>
 			)
 		}
+		<script is:inline>
+			if (localStorage.getItem("auth_token")) {
+				const dash = document.getElementById("nav-dashboard");
+				const login = document.getElementById("nav-login");
+				if (dash) dash.style.display = "";
+				if (login) login.style.display = "none";
+			}
+		</script>
 	</body>
 </html>
